@@ -1,0 +1,9 @@
+garment.db
+
+__pycache__/
+
+venv/
+
+fake_ai.py
+
+try_insert.py
