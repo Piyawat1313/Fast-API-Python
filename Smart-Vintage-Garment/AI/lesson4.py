@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 import paho.mqtt.client as mqtt
+import os
 
 # ===== CONFIG =====
 MODEL_PATH = "best.onnx"
@@ -17,9 +18,9 @@ CONF_THRESHOLD = 0.4
 NMS_THRESHOLD = 0.45
 MAX_SIDE = 3000                             # ย่อรูปให้ด้านยาวไม่เกินนี้
 
-MQTT_BROKER = "broker.emqx.io"
-MQTT_PORT = 1883
-MQTT_TOPIC = "garment/defect/piyaw"        # ตั้งชื่อเฉพาะตัว กันชนกับคนอื่นบน broker สาธารณะ
+MQTT_BROKER = os.getenv("MQTT_BROKER", "mosquitto")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_TOPIC = os.getenv("MQTT_TOPIC", "garment/defect")        # ตั้งชื่อเฉพาะตัว กันชนกับคนอื่นบน broker สาธารณะ
 
 session = ort.InferenceSession(MODEL_PATH, providers=["CPUExecutionProvider"])
 input_name = session.get_inputs()[0].name

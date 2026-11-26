@@ -15,8 +15,8 @@
 - [X] MQTT Subscriber
     - [X] ส่งข้อความ MQTT แล้วข้อมูลเข้า DB เอง
 
-- [ ] เรียก LLM Service
-    - [ ] ข้อมูลมีคำแนะนำการซ่อมเพิ่มขึ้นมา
+- [X] เรียก LLM Service
+    - [X] ข้อมูลมีคำแนะนำการซ่อมเพิ่มขึ้นมา
 
 - [ ] Docker Compose
     - [ ] รันทั้งระบบด้วยคำสั่งเดียว
@@ -110,7 +110,150 @@ python -c "import sqlite3; print(sqlite3.connect('garment.db').execute(\"select 
 ```bash
 pip install requests
 ```
+2. ทำ Rollback model กันไม่ให้เกิด 503 
+3. 
 
+## Docker Compose Todo List
+- [X] แพ็ค Backend เป็น container ตัวเดียว
+    - [X] /health ตอบจาก container
+
+- [X] แพ็ค LLM Service
+    - [X] /health ของ LLM ตอบจาก container
+
+- [X] แพ็ค AI
+    - [X] สคริปต์ AI รันใน container ได้
+
+- [X] docker-compose.yml ต่อ Mosquitto + Backend
+    - [X] สองตัวคุยกันเองในเครือข่าย Docker
+
+- [ ] เพิ่ม LLM + AI เข้า compose
+    - [ ] ครบทั้ง 4 ส่วน
+
+- [ ] docker compose up คำสั่งเดียว
+    - [ ] ข้อมูลไหลจาก AI → analyzed
+
+### แพ็ค Backend เป็น container
+`Image:` แพ็กเกจสำเร็จรูป เหมือนไฟล์ติดตั้ง
+`Container:` image ที่กำลังรันอยู่ เหมือนโปรแกรมที่เปิดใช้งาน
+`Dockerfile:` สูตรบอกว่าจะสร้าง image ยังไง
+
+### เช็กว่ามี Docker พร้อมใช้
+```bash
+docker --version
+docker info
+```
+- ถ้า docker info ขึ้นข้อมูลยาวๆ แปลว่าพร้อม 
+- ถ้าขึ้น error ว่าเชื่อมต่อ daemon ไม่ได้ แปลว่า Docker Desktop ยังไม่เปิดเสร็จ
+
+### สร้างไฟล์ 3 ไฟล์ในโฟลเดอร์ backend
+1. requirements.txt
+2. Dockerfile
+3. .dockerignore
+
+### Build image
+```bash
+cd backend
+docker build -t garment-backend .
+```
+### รัน container
+```bash
+docker run --rm -p 8080:8080 garment-backend 
+```
+
+### ทดสอบ 
+เปิด http://localhost:8080/health ต้องเห็น {"ok":true}
+
+เปิด http://localhost:8080/api/events ต้องเห็น [] (ว่างเปล่า เพราะ DB อยู่ใน container ใหม่ ไม่ใช่ garment.db ของเครื่องเรา)
+
+
+
+## แพ็ค LLM Service
+LLM ต่างจาก Backend ตรงที่ต้องใช้ API key ซึ่งห้ามฝังลงใน image เราจะส่งคีย์ให้ตอน รัน ผ่าน environment แทน
+
+### สร้างไฟล์ 3 ไฟล์ในโฟลเดอร์ LLM-learning
+1. requirements.txt
+2. Dockerfile
+3. .dockerignore
+
+### Build
+```bash
+docker build -t garment-llm .
+```
+
+### รัน พร้อมส่งคีย์เข้าไป
+```bash
+ docker run --rm -p 8000:8000 --env-file .env garment-llm
+```
+
+### ทดสอบ 
+1. เปิด http://localhost:8000/health ต้องเห็น "api_key_set": true และชื่อโมเดลที่ถูกต้อง
+2. เปิด http://localhost:8000/docs → POST /analyze → Try it out ใส่
+```bash
+{
+  "garment_type": "Distressed T-Shirt",
+  "defects": [{"type": "hole", "confidence": 0.8}]
+}
+```
+
+## แพ็ค AI
+
+### สร้างไฟล์ 3 ไฟล์ในโฟลเดอร์ AI
+1. requirements.txt
+2. Dockerfile
+3. .dockerignore
+
+### Build
+```bash
+ docker build -t garment-ai .
+```
+
+### run 
+```bash
+docker run --rm garment-ai
+```
+- `กรณีต่อเข้า Mosquitto บนเครื่องตัวเอง:`
+```bash
+docker run --rm -e MQTT_BROKER=host.docker.internal garment-ai
+```
+- `กรณีต่อเข้า Public Broker (เช่น HiveMQ):`
+```bash
+docker run --rm -e MQTT_BROKER=broker.hivemq.com garment-ai
+```
+
+
+## docker-compose.yml ต่อ Mosquitto + Backend
+1. สร้างไฟล์ตั้งค่า Mosquitto
+2. สั่ง Build และรันทั้งระบบขึ้นมาพร้อมกัน
+```bash
+docker compose up -d --build
+```
+3. เช็ก Log การเชื่อมต่อของ Backend กับ Mosquitto
+```bash
+docker compose logs -f
+```
+4. ทดสอบยิงข้อมูลจาก Container AI เข้าวงเครือข่ายเดียวกัน
+```bash
+docker run --rm --network smart-vintage-garment_garment-net -e MQTT_BROKER=mosquitto garment-ai
+```
+5. ค้นหาชื่อ Network ที่ Docker Compose สร้างขึ้น
+```bash
+docker network ls 
+```
+6. รัน Container garment-ai ให้ยิงข้อมูลเข้า mosquitto ในวงเดียวกัน
+```bash
+ docker run --rm --network smart-vintage-garment_garment-net -e MQTT_BROKER=mosquitto garment-ai
+```
+
+## เพิ่ม LLM + AI เข้า compose
+1. เข้าไปเพิ่ม container ที่ไฟล์ docker-compose.yml
+2. สั่ง Build และสตาร์ททั้งระบบขึ้นมาพร้อมกัน
+```bash
+docker compose up -d --build
+```
+3. ตรวจสอบ Log การทำงานครบวงจร (AI -> Mosquitto -> Backend -> LLM)
+```bash
+docker compose logs -f
+```
 
 ### การสร้าง requirements.txt 
 ```bash

@@ -1,6 +1,9 @@
 results/
 
+venv/
 
 test.jpg
 
 best.onnx
+
+.env
